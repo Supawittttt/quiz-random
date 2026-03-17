@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>พาสาเทย Quiz Game - ตัวมารดาจะแคร์เพื่อ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            background: linear-gradient(135deg, #ff00cc, #3333ff);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(15px);
+            border-radius: 2.5rem;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.3);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .btn-choice {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 2px solid transparent;
+        }
+        .btn-choice:not(:disabled):hover {
+            transform: scale(1.02);
+            border-color: #ff00cc;
+            background-color: #fff5fd;
+        }
+        .btn-choice:disabled {
+            cursor: default;
+        }
+        @keyframes correct-pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        .correct-anim {
+            animation: correct-pop 0.4s ease-out;
+        }
+    </style>
+</head>
+<body class="p-4">
+
+    <div class="max-w-md w-full glass-card p-6 md:p-10 text-center">
+        <!-- Header -->
+        <div class="mb-8">
+            <h1 class="text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-pink-600 to-purple-600 mb-2">
+                พาสาเทย Quiz
+            </h1>
+            <p class="text-gray-500 text-sm font-light">ระดับตัวมารดาเท่านั้นที่จะทายถูก!</p>
+        </div>
+
+        <!-- Score & Status -->
+        <div class="flex justify-between items-end mb-8 px-2">
+            <div class="text-left">
+                <p class="text-[10px] uppercase tracking-widest text-gray-400 font-bold">Score</p>
+                <p id="score" class="text-4xl font-black text-pink-600 leading-none">0</p>
+            </div>
+            <div id="badge-container" class="text-right">
+                <span id="badge" class="bg-gradient-to-r from-pink-500 to-purple-500 text-white px-4 py-1.5 rounded-full text-xs font-bold shadow-lg shadow-pink-200">
+                    มือใหม่หัดวีน
+                </span>
+            </div>
+        </div>
+
+        <!-- Question Box -->
+        <div id="question-box" class="bg-gray-50 rounded-3xl p-8 mb-8 border border-white shadow-inner relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-pink-300 to-blue-300"></div>
+            <p class="text-xs text-pink-400 font-bold mb-3 tracking-widest">คำศัพท์นี้คืออะไร?</p>
+            <h2 id="current-word" class="text-4xl font-black text-gray-800 break-words leading-tight">...</h2>
+        </div>
+
+        <!-- Choices -->
+        <div id="choices-grid" class="grid grid-cols-1 gap-3">
+            <!-- Buttons injected here -->
+        </div>
+
+        <!-- Feedback Area -->
+        <div id="feedback" class="mt-8 font-bold text-lg h-8 transition-all duration-300"></div>
+
+        <!-- Control Buttons -->
+        <div class="mt-8 flex flex-col gap-4">
+            <button onclick="generateQuestion()" class="text-gray-500 hover:text-pink-500 text-xs font-medium uppercase tracking-widest transition-colors">
+                เปลี่ยนคำศัพท์
+            </button>
+            <div class="h-px bg-gray-100 w-1/2 mx-auto"></div>
+            <button onclick="resetGame()" class="text-red-400 hover:text-red-600 text-[10px] font-bold uppercase tracking-[0.2em] transition-colors">
+                เริ่มเกมใหม่ (ล้างคะแนน)
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const rawData = {
+            "celebrity_metaphors": [
+                {"word": "นัท มีเรีย", "meaning": "นัด (เช่น นัทมีเรียกี่โมง)"},
+                {"word": "เทย่า โรเจอร์", "meaning": "เท (โดนทิ้ง/เบี้ยวนัด)"},
+                {"word": "ใหม่ ดาวิกา", "meaning": "ใหม่ (ของใหม่/เรื่องใหม่)"},
+                {"word": "ใหม่ เจริญปุระ", "meaning": "ใหม่ (ใช้สลับกับดาวิกา)"},
+                {"word": "แอนนาซุย", "meaning": "ยม (สภาพเหนื่อย/ดูไม่ได้)"},
+                {"word": "แอนนา ทีวีพูล", "meaning": "ขุด (สืบเรื่องชาวบ้าน)"},
+                {"word": "ตั๊ก ลีลา", "meaning": "ลีลา (ชักช้า/เรื่องเยอะ)"},
+                {"word": "นิโคล เทริโอ", "meaning": "กะโปโล (แต่งตัวไม่เลิศ/เด็กน้อย)"},
+                {"word": "กิ๊ก สุวัจนี", "meaning": "ร้าย/น่าหมั่นไส้ (ทำหน้าจิก)"},
+                {"word": "ปุ๊กกี้ ชาลาล่า", "meaning": "ใสๆ/แอ๊บ (ดูไม่มีพิษภัย)"},
+                {"word": "เจนนี่ เทียน", "meaning": "เนียน (ทำตัวกลมกลืน)"},
+                {"word": "พลอย เฌอมาลย์", "meaning": "เนียน/สลัด (ร้ายแบบแพงๆ)"},
+                {"word": "อุบล (พิษสวาท)", "meaning": "เฝ้า (เฝ้าผู้ชาย/เฝ้าโต๊ะ)"},
+                {"word": "ลำยอง", "meaning": "เมา (ดื่มหนัก)"},
+                {"word": "เปิ้ล จารุณี", "meaning": "ตัวสำรอง (เบอร์สอง)"},
+                {"word": "กบ สุวนันท์", "meaning": "นางเอก (เจ้าน้ำตา/แสนดีเกิน)"},
+                {"word": "อั้ม พัชราภา", "meaning": "ตัวแม่ (สวยยืนหนึ่ง)"},
+                {"word": "ชมพู่ อารยา", "meaning": "แฟชั่น/เยอะ (แต่งตัวจัดเต็ม)"},
+                {"word": "สิตางศุ์", "meaning": "สะบัด/หยุด (ทำเรื่องประหลาด)"},
+                {"word": "ลีน่าจัง", "meaning": "วีน/ด่า (โวยวาย)"},
+                {"word": "แพรรี่", "meaning": "ฟาด (ด่าแบบมีหลักการ)"},
+                {"word": "หญิงลี", "meaning": "ขาว/ผ่อง (เลิศเกินหน้าเพื่อน)"},
+                {"word": "นุ่น วรนุช", "meaning": "คุณหญิง (เรียบร้อย/ดูแพง)"},
+                {"word": "ใบเฟิร์น พิมพ์ชนก", "meaning": "ก้านแก้ว (แซ่บ/อ่อย)"},
+                {"word": "อภิรดี", "meaning": "ปากจัด (ด่าไฟแลบ)"},
+                {"word": "มดดำ", "meaning": "ปากสว่าง (แฉเก่ง)"},
+                {"word": "กาละแมร์", "meaning": "ของดี (ขายเก่ง/พรีเซนต์เก่ง)"},
+                {"word": "พุ่มพวง", "meaning": "ลูกทุ่ง (แต่งตัวเชย)"},
+                {"word": "เจนี่ อัลภาชน์", "meaning": "แบ๊ว (ทำตัวเด็ก)"},
+                {"word": "ญาญ่า", "meaning": "ใสซื่อ (ดูงงๆ)"},
+                {"word": "ลิซ่า", "meaning": "ปังระดับโลก (ดีที่สุด)"},
+                {"word": "เบลล่า", "meaning": "แม่หญิง (กุลสตรี)"},
+                {"word": "แต้ว ณฐพร", "meaning": "มั่น (มั่นใจในการเต้น/ทำกิจกรรม)"},
+                {"word": "จิ๊ก เนาวรัตน์", "meaning": "แปลก (พฤติกรรมคาดเดาไม่ได้)"},
+                {"word": "มยุรา", "meaning": "อมตะ (หน้าไม่แก่/ไม่ยอมแพ้)"},
+                {"word": "ต่าย อรทัย", "meaning": "ดอกหญ้า (สู้ชีวิต)"},
+                {"word": "ตั๊ก บงกช", "meaning": "อึ๋ม/ตู้ม (หน้าอกใหญ่)"},
+                {"word": "แอฟ ทักษอร", "meaning": "ช้า (ทำอะไรนุ่มนิ่ม)"},
+                {"word": "คริส หอวัง", "meaning": "หมวย (หน้าจืด)"},
+                {"word": "โอปอล์", "meaning": "ผิวเข้ม (สวยอินเตอร์)"},
+                {"word": "มาช่า", "meaning": "ไม่อยากตอบ (รำคาญ)"},
+                {"word": "พิมรี่พาย", "meaning": "กล้า (พูดตรง/แรง)"},
+                {"word": "เป้ย ปานวาด", "meaning": "เซ็กซี่ (ดาเมจแรง)"},
+                {"word": "อุ้ม ลักขณา", "meaning": "ปัง (หุ่นเป๊ะ)"},
+                {"word": "หนุ่ม กรรชัย", "meaning": "โหน (เกาะกระแส)"},
+                {"word": "ธัญญ่า", "meaning": "เมียหลวง (ดุ/คุมโหด)"},
+                {"word": "พิ้งกี้", "meaning": "ตาคม (สวยแขก)"},
+                {"word": "หยาดทิพย์", "meaning": "หยาด (สวยหยดย้อย)"},
+                {"word": "เจี๊ยบ พิจิตตรา", "meaning": "ความเจี๊ยบ (โก๊ะ/มึน)"},
+                {"word": "สรพงษ์", "meaning": "เก่า (รุ่นใหญ่/แก่)"}
+            ],
+            "legendary_phrases": [
+                {"word": "สู่ขิต", "meaning": "ตาย/จบ"},
+                {"word": "ส้มหยุด", "meaning": "ให้หยุดทันที"},
+                {"word": "จะเครซี่", "meaning": "จะบ้าตาย"},
+                {"word": "คนไทยคนแรก", "meaning": "ประชดคนชอบอวด"},
+                {"word": "เก่งมากอีสัส", "meaning": "ประชดคนทำเรื่องโง่"},
+                {"word": "สภาพ", "meaning": "ดูสารรูปตัวเอง"},
+                {"word": "น้ำไหลไฟสว่าง", "meaning": "ทางสะดวก"},
+                {"word": "ใครจะกั้น", "meaning": "มั่นใจไม่มีใครขวาง"},
+                {"word": "ตำนานมาก", "meaning": "จะถูกจดจำ (ประชด)"},
+                {"word": "ทำถึง", "meaning": "ทำดีเกินคาด"},
+                {"word": "คุณน้า", "meaning": "สรรพนามจิกกัด"},
+                {"word": "แบบตะโกน", "meaning": "มากๆ"},
+                {"word": "ตัวมารดา", "meaning": "ที่สุดของรุ่น"},
+                {"word": "เลิศอยู่", "meaning": "(แต่จริงๆ ไม่ค่อยเลิศ)"},
+                {"word": "แรงมาก", "meaning": "ตกใจ/รับไม่ได้"},
+                {"word": "กี่โมง", "meaning": "เมื่อไหร่จะ... (ประชด)"},
+                {"word": "ว่าไป", "meaning": "พูดเป็นเล่น"},
+                {"word": "เอาปากกามาวง", "meaning": "ชี้จุดผิด"},
+                {"word": "พักก่อน", "meaning": "ให้หยุดทำ"},
+                {"word": "จึ้งจิตจึ้งใจ", "meaning": "ตะลึงมาก"},
+                {"word": "ใจฟู", "meaning": "มีความสุข"},
+                {"word": "ว้าวุ่น", "meaning": "สับสน/กังวล"},
+                {"word": "เต็มคาราเบล", "meaning": "จัดเต็ม"},
+                {"word": "สู้ชีวิต", "meaning": "พยายามแต่ล้มเหลว"},
+                {"word": "ชีวิตสู้กลับ", "meaning": "อุปสรรคเยอะ"},
+                {"word": "รักน้ำรักปลา", "meaning": "แอ๊บนางเอก"},
+                {"word": "สวยสร้างเรื่อง", "meaning": "สวยจนเกิดปัญหา"},
+                {"word": "มงลง", "meaning": "ชนะเลิศ"},
+                {"word": "เทสดี", "meaning": "รสนิยมดี"},
+                {"word": "ความโป๊ะเป็นศูนย์", "meaning": "เนียนมาก"},
+                {"word": "ยืนหนึ่ง", "meaning": "โดดเด่นที่สุด"},
+                {"word": "ฟิลกู๊ด", "meaning": "รู้สึกดี"},
+                {"word": "ตัวตึง", "meaning": "คนที่เด่นที่สุด"},
+                {"word": "งานไม่ใหญ่แน่นะวิ", "meaning": "งานใหญ่เกินคาด"},
+                {"word": "ไอ้เราก็เท่ซะด้วย", "meaning": "อวดตัวเองแบบถ่อมตัว"},
+                {"word": "วาสนาผู้ใด", "meaning": "ใครจะได้เป็นแฟน"},
+                {"word": "จอยๆ", "meaning": "สนุกๆ อย่าคิดมาก"},
+                {"word": "ปล่อยใจฝัน", "meaning": "ทำตามใจ"},
+                {"word": "ไม่เริ่ดสะบัดก็ขัดสมาธิ", "meaning": "ถ้าไม่ดีก็พอกันที"},
+                {"word": "สวยตะโกน", "meaning": "สวยชัดเจน"},
+                {"word": "ของแทร่", "meaning": "ของจริง"},
+                {"word": "เกือบดี", "meaning": "ยังไม่ดีพอ"},
+                {"word": "ใจเย็นก่อนโยม", "meaning": "บอกให้สงบสติ"},
+                {"word": "สาธุ", "meaning": "เห็นด้วยอย่างยิ่ง"},
+                {"word": "เกินต้าน", "meaning": "รับไม่ไหว"},
+                {"word": "หยุดแกง", "meaning": "เลิกแกล้ง"},
+                {"word": "ขิตในวันที่ดือ", "meaning": "พังในวันที่ควรจะดี"},
+                {"word": "นอยด์อ่า", "meaning": "น้อยใจจัง"},
+                {"word": "อรุ่มเจ๊าะ", "meaning": "ยิ้มมีเลศนัย"},
+                {"word": "ตุ๊บแรงมาก", "meaning": "ตกต่ำอย่างรวดเร็ว"}
+            ],
+            "technical_terms": [
+                {"word": "ฉีดยา", "meaning": "พูดอวย/เป่าหู"},
+                {"word": "ปาดหน้าเค้ก", "meaning": "แย่งผู้ชายตอนจบ"},
+                {"word": "มงลงหน้าลิฟต์", "meaning": "สวยตอนไม่มีใครเห็น"},
+                {"word": "จกตา", "meaning": "หลอกลวง"},
+                {"word": "บิด", "meaning": "เบี้ยว/โกง"},
+                {"word": "แขวน", "meaning": "ประจาน"},
+                {"word": "โป๊ะแตก", "meaning": "ความลับเปิดเผย"},
+                {"word": "ติดแกลม", "meaning": "พยายามหรู"},
+                {"word": "งานดี", "meaning": "ผู้ชายหล่อ"},
+                {"word": "กินรอบวง", "meaning": "เก็บเรียบทุกคน"},
+                {"word": "เบ็ด", "meaning": "อ่อย/ล่อลวง"},
+                {"word": "เช็คเรตติ้ง", "meaning": "เช็คความนิยม"},
+                {"word": "ละมุน", "meaning": "ดูธรรมชาติ"},
+                {"word": "กริบ", "meaning": "เนียนไร้ที่ติ"},
+                {"word": "หิวแสง", "meaning": "อยากเด่น"},
+                {"word": "นาตาชา", "meaning": "สายสืบ"},
+                {"word": "นก", "meaning": "ผิดหวังรัก"},
+                {"word": "เท", "meaning": "ทิ้ง"},
+                {"word": "เปย์", "meaning": "จ่ายให้"},
+                {"word": "มโน", "meaning": "คิดไปเอง"},
+                {"word": "แอ๊บ", "meaning": "แสร้งทำ"},
+                {"word": "ออกสาว", "meaning": "แสดงอาการชัด"},
+                {"word": "มั่นหน้า", "meaning": "มั่นใจเกิน"},
+                {"word": "มั่นโหนก", "meaning": "มั่นใจสุดขีด"},
+                {"word": "ภัยความมั่น", "meaning": "มั่นจนพัง"},
+                {"word": "ผู้", "meaning": "ผู้ชาย"},
+                {"word": "ชะนี", "meaning": "ผู้หญิง"},
+                {"word": "เก้ง", "meaning": "เกย์แมนๆ"},
+                {"word": "กวาง", "meaning": "เกย์เรียบร้อย"},
+                {"word": "โบ๊ท", "meaning": "ได้ทั้งรุกรับ"},
+                {"word": "รุก", "meaning": "ฝ่ายทำ"},
+                {"word": "รับ", "meaning": "ฝ่ายถูกกระทำ"},
+                {"word": "สาวแตก", "meaning": "เก็บอาการไม่อยู่"},
+                {"word": "ตกถังข้าวสาร", "meaning": "ได้แฟนรวย"},
+                {"word": "งานละเอียด", "meaning": "เป๊ะทุกจุด"},
+                {"word": "กินเงียบ", "meaning": "แอบคบ"},
+                {"word": "ฟาด", "meaning": "จัดเต็ม/ด่า"},
+                {"word": "จม", "meaning": "โดนกลบ"},
+                {"word": "ตุ้งรูป", "meaning": "แต่งรูปเยอะ"},
+                {"word": "หน้าหยา", "meaning": "เมคอัพหลุด"},
+                {"word": "เอือด", "meaning": "สกปรก"},
+                {"word": "เวลากะเทย", "meaning": "มาสายมาก"},
+                {"word": "ถวายบัว", "meaning": "การกราบ/ไหว้ประชด"},
+                {"word": "เข้าถ้ำ", "meaning": "กลับบ้าน"},
+                {"word": "ออกล่า", "meaning": "หาผู้ชาย"},
+                {"word": "แต้มบุญ", "meaning": "โชคดี"},
+                {"word": "ศีลเสมอ", "meaning": "นิสัยเหมือนกัน"},
+                {"word": "อยู่เป็น", "meaning": "รู้วิธีเอาตัวรอด"},
+                {"word": "ปลอม", "meaning": "ไม่จริงใจ"},
+                {"word": "บูด", "meaning": "ไม่ดี/อารมณ์เสีย"}
+            ],
+            "upgraded_exclamations": [
+                {"word": "ต๊าช", "meaning": "ดีงาม"},
+                {"word": "โฮ่ง", "meaning": "เลิศมาก"},
+                {"word": "เยี่ยว", "meaning": "สวยมาก"},
+                {"word": "ฉ่ำ", "meaning": "เยอะ/ดี"},
+                {"word": "กรี๊ด", "meaning": "ตื่นเต้น"},
+                {"word": "อ่อม", "meaning": "กร่อย/พัง"},
+                {"word": "บ้ง", "meaning": "แย่"},
+                {"word": "ตุ๊บ", "meaning": "พลาด"},
+                {"word": "พินาศ", "meaning": "พังหมด"},
+                {"word": "ตะโกน", "meaning": "เน้นความมาก"},
+                {"word": "สะบัด", "meaning": "มากๆ"},
+                {"word": "เว่อร์", "meaning": "เกินจริง"},
+                {"word": "เกิน", "meaning": "เกินไป"},
+                {"word": "แรง", "meaning": "กระทบจิตใจ"},
+                {"word": "ตุย", "meaning": "ตาย"},
+                {"word": "ขิต", "meaning": "จบ"},
+                {"word": "ยม", "meaning": "เหนื่อย"},
+                {"word": "เพลีย", "meaning": "ระอา"},
+                {"word": "ลำไย", "meaning": "รำคาญ"},
+                {"word": "วีน", "meaning": "โกรธ"},
+                {"word": "เหวี่ยง", "meaning": "อารมณ์เสีย"},
+                {"word": "พส.", "meaning": "พี่สาว/เพื่อนสาว"},
+                {"word": "ปังปุริเย่", "meaning": "ดีมาก"},
+                {"word": "ตือ", "meaning": "มึน/งง"},
+                {"word": "ช็อตฟีล", "meaning": "ขัดจังหวะ"},
+                {"word": "ฟาดมาก", "meaning": "เลิศมาก"},
+                {"word": "ตู้ม", "meaning": "ใหญ่/อลังการ"},
+                {"word": "กริบ", "meaning": "เงียบ/เนียน"},
+                {"word": "บูดมาก", "meaning": "แย่มาก"},
+                {"word": "จอย", "meaning": "สนุก"},
+                {"word": "ปล่อย", "meaning": "ช่างมัน"},
+                {"word": "จบ", "meaning": "เลิกพูด"},
+                {"word": "อุ๊ย", "meaning": "ตกใจประชด"},
+                {"word": "แม่", "meaning": "เรียกคนที่เคารพ"},
+                {"word": "ตัวแม่", "meaning": "คนเก่ง"},
+                {"word": "ตัวพ่วง", "meaning": "คนที่ติดสอยห้อยตาม"},
+                {"word": "เลอค่า", "meaning": "แพง"},
+                {"word": "สะพรึง", "meaning": "น่ากลัว/น่าตกใจ"},
+                {"word": "พัด", "meaning": "เปลี่ยนเรื่อง"},
+                {"word": "ปาด", "meaning": "แย่ง"},
+                {"word": "จิก", "meaning": "มอง/ด่า"},
+                {"word": "สับ", "meaning": "เดินสวย/มั่น"},
+                {"word": "นอยด์อ่า", "meaning": "น้อยใจ"},
+                {"word": "ดื้อ", "meaning": "ซน/ไม่ฟัง"},
+                {"word": "เริ่ด", "meaning": "ดี"},
+                {"word": "ที่สุด", "meaning": "ดีที่สุด"},
+                {"word": "ยอม", "meaning": "ยอมแพ้ความสวย"},
+                {"word": "ฟาด", "meaning": "ใส่เต็ม"},
+                {"word": "ว้าว", "meaning": "ตื่นเต้น (ประชด)"},
+                {"word": "หึ", "meaning": "หัวเราะในลำคอ"}
+            ]
+        };
+
+        const pool = [
+            ...rawData.celebrity_metaphors,
+            ...rawData.legendary_phrases,
+            ...rawData.technical_terms,
+            ...rawData.upgraded_exclamations
+        ];
+
+        let score = 0;
+        let currentItem = null;
+
+        function updateStatus() {
+            const badge = document.getElementById('badge');
+            const scoreEl = document.getElementById('score');
+            scoreEl.innerText = score;
+
+            // ปรับระดับเทียร์คะแนนตามคำขอ
+            if (score >= 50) {
+                badge.innerText = "บรรลุอรหันต์ตัวแม่";
+                badge.style.background = "linear-gradient(to right, #000, #ff00cc)";
+            } else if (score >= 30) {
+                badge.innerText = "ตัวมารดาเบอร์หนึ่ง";
+                badge.style.background = "linear-gradient(to right, #ff00cc, #9333ea)";
+            } else if (score >= 10) {
+                // เปลี่ยนเงื่อนไขเป็น >= 10 คะแนนเป็น ตัวแม่ตัว mom
+                badge.innerText = "ตัวแม่ตัว mom";
+                badge.style.background = "linear-gradient(to right, #ec4899, #8b5cf6)";
+            } else {
+                // < 10 คะแนน เป็น มือใหม่หัดวีน
+                badge.innerText = "มือใหม่หัดวีน";
+                badge.style.background = "linear-gradient(to right, #f472b6, #a855f7)";
+            }
+        }
+
+        function generateQuestion() {
+            const feedback = document.getElementById('feedback');
+            feedback.innerText = "";
+            feedback.className = "mt-8 font-bold text-lg h-8 transition-all duration-300";
+            
+            currentItem = pool[Math.floor(Math.random() * pool.length)];
+            document.getElementById('current-word').innerText = currentItem.word;
+
+            let choices = [currentItem.meaning];
+            while(choices.length < 4) {
+                let randomMeaning = pool[Math.floor(Math.random() * pool.length)].meaning;
+                if(!choices.includes(randomMeaning)) {
+                    choices.push(randomMeaning);
+                }
+            }
+
+            choices.sort(() => Math.random() - 0.5);
+
+            const grid = document.getElementById('choices-grid');
+            grid.innerHTML = "";
+            choices.forEach(c => {
+                const btn = document.createElement('button');
+                btn.className = "btn-choice w-full py-4 px-6 bg-white text-gray-700 rounded-2xl shadow-sm border-2 border-transparent text-left font-medium text-sm md:text-base";
+                btn.innerText = c;
+                btn.onclick = () => checkAnswer(c, btn);
+                grid.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(selected, btn) {
+            const btns = document.querySelectorAll('.btn-choice');
+            btns.forEach(b => b.disabled = true);
+
+            const feedback = document.getElementById('feedback');
+            const box = document.getElementById('question-box');
+
+            if (selected === currentItem.meaning) {
+                score++;
+                feedback.innerText = "ถูกต้องสิคะคุณน้า! ทำถึงมาก";
+                feedback.classList.add('text-green-500');
+                btn.classList.add('bg-green-50', 'border-green-500', 'text-green-700');
+                box.classList.add('correct-anim');
+                setTimeout(() => box.classList.remove('correct-anim'), 400);
+            } else {
+                feedback.innerText = "บ้งกว่ะ! มันแปลว่า: " + currentItem.meaning;
+                feedback.classList.add('text-red-500');
+                btn.classList.add('bg-red-50', 'border-red-500', 'text-red-700');
+                btns.forEach(b => {
+                    if(b.innerText === currentItem.meaning) {
+                        b.classList.add('border-green-300', 'bg-green-50');
+                    }
+                });
+            }
+
+            updateStatus();
+            setTimeout(generateQuestion, 2000);
+        }
+
+        function resetGame() {
+            score = 0;
+            updateStatus();
+            generateQuestion();
+            const feedback = document.getElementById('feedback');
+            feedback.innerText = "เริ่มใหม่แล้วค่ะคุณน้า ลุย!";
+            feedback.className = "mt-8 font-bold text-lg h-8 text-blue-500";
+            setTimeout(() => { feedback.innerText = ""; }, 1500);
+        }
+
+        window.onload = generateQuestion;
+    </script>
+</body>
+</html>
